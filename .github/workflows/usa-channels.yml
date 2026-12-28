@@ -4,7 +4,7 @@ on:
   push:
     paths:
       - "README.md"
-      - "Channelbox-main.zip"
+      - "Channelbox-CC-Fix-corrected.zip"
       - "usa_channels_banner_640x360.png"
       - ".github/workflows/usa-channels.yml"
   workflow_dispatch:
@@ -23,7 +23,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y unzip
-          unzip -q Channelbox-main.zip -d source
+          unzip -q Channelbox-CC-Fix-corrected.zip -d source
           test -f source/Channelbox-main/gradlew
           chmod +x source/Channelbox-main/gradlew
 
