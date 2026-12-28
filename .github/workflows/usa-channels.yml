@@ -27,6 +27,74 @@ jobs:
           test -f source/Channelbox-main/gradlew
           chmod +x source/Channelbox-main/gradlew
 
+      - name: Apply USA Channels MODO TATA defaults
+        working-directory: source/Channelbox-main
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path(".")
+          settings = next(root.rglob("SettingsStore.kt"))
+          s = settings.read_text()
+          key = '        val PIN_SETTINGS = booleanPreferencesKey("pin_settings")'
+          if 'usa_channels_defaults_initialized' not in s:
+              s = s.replace(key, key + '\n        val USA_DEFAULTS = booleanPreferencesKey("usa_channels_defaults_initialized")')
+          needle = '    suspend fun current(): AppSettings = flow.first()'
+          method = '''    /** One-time defaults for the USA Channels edition; never overwrite later user changes. */
+          suspend fun ensureUsaChannelsDefaults() = context.dataStore.edit { prefs ->
+              if (prefs[Keys.USA_DEFAULTS] != true) {
+                  val existing = prefs[Keys.PLAYLISTS]
+                  val legacyType = runCatching { SourceType.valueOf(prefs[Keys.SOURCE] ?: "NONE") }
+                      .getOrDefault(SourceType.NONE)
+                  if (existing == null && legacyType == SourceType.NONE) {
+                      val usa = Playlist(
+                          id = "usa-channels", name = "USA Channels", type = SourceType.M3U,
+                          m3uUrl = "https://iptv-org.github.io/iptv/countries/us.m3u",
+                      )
+                      prefs[Keys.PLAYLISTS] = JsonArray(listOf(usa.toJson())).toString()
+                  }
+                  if (prefs[Keys.PIN_HASH] == null) {
+                      val digest = java.security.MessageDigest.getInstance("SHA-256")
+                          .digest("channelbox-pin:8920".toByteArray())
+                          .joinToString("") { "%02x".format(it) }
+                      prefs[Keys.PIN_HASH] = digest
+                  }
+                  prefs[Keys.PIN_SETTINGS] = true
+                  if (prefs[Keys.LANGUAGE] == null) prefs[Keys.LANGUAGE] = "es"
+                  prefs[Keys.PIP] = false
+                  prefs[Keys.CAPTIONS_DEFAULT] = true
+                  prefs[Keys.USA_DEFAULTS] = true
+              }
+          }
+
+          '''
+          if 'ensureUsaChannelsDefaults()' not in s:
+              assert needle in s
+              s = s.replace(needle, method + needle)
+          settings.write_text(s)
+          app = next(root.rglob("App.kt"))
+          a = app.read_text()
+          old = 'val startup = runBlocking { settings.current() }'
+          new = '''val startup = runBlocking {
+                      settings.ensureUsaChannelsDefaults()
+                      settings.current()
+                  }'''
+          if 'settings.ensureUsaChannelsDefaults()' not in a:
+              assert old in a
+              a = a.replace(old, new)
+          app.write_text(a)
+          controls = next(root.rglob("PlaybackControls.kt"))
+          c = controls.read_text()
+          c = c.replace('                IconTapTint(if (recording) AppIcons.Stop else AppIcons.Record, Palette.Recording, onRecord, size = 24.dp, selected = focused == LiveSlot.RECORD)\n', '')
+          c = c.replace('                IconTap(if (paused) AppIcons.Play else AppIcons.Pause, size = 38.dp, selected = focused == LiveSlot.PAUSE, onClick = onPause)\n', '')
+          c = c.replace('                IconTap(AppIcons.Grid, size = 22.dp, selected = focused == LiveSlot.MULTIVIEW, onClick = onMultiView)\n                if (onPip != null) IconTap(AppIcons.Pip, size = 22.dp, selected = focused == LiveSlot.PIP, onClick = onPip)\n', '')
+          controls.write_text(c)
+          tv = next(root.rglob("TvApp.kt"))
+          t = tv.read_text()
+          t = t.replace('if (updatePrompt && mode != Mode.UPDATE && mode != Mode.SETUP) {',
+                        'if (false && updatePrompt && mode != Mode.UPDATE && mode != Mode.SETUP) {')
+          tv.write_text(t)
+          PY
       - name: Apply USA Channels branding
         working-directory: source/Channelbox-main
         run: |
