@@ -1,0 +1,72 @@
+name: USA Channels APK
+
+on:
+  push:
+    paths:
+      - "README.md"
+      - "Channelbox-main.zip"
+      - "usa_channels_banner_640x360.png"
+      - ".github/workflows/usa-channels.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout USA Channels
+        uses: actions/checkout@v4
+
+      - name: Extract Channelbox source
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          unzip -q Channelbox-main.zip -d source
+          test -f source/Channelbox-main/gradlew
+          chmod +x source/Channelbox-main/gradlew
+
+      - name: Apply USA Channels branding
+        working-directory: source/Channelbox-main
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          s = s.replace('applicationId = "io.github.axon07.channelbox"', 'applicationId = "com.ninjaanon8920.usachannels"')
+          s = s.replace('"Axon07/Channelbox"', '"ninja-anon8920/USA-Channels"')
+          p.write_text(s)
+          p = Path("app/src/main/res/values/strings.xml")
+          p.write_text(p.read_text().replace('<string name="app_name">Channelbox</string>', '<string name="app_name">USA Channels</string>'))
+          p = Path("settings.gradle.kts")
+          p.write_text(p.read_text().replace('rootProject.name = "Channelbox"', 'rootProject.name = "USA Channels"'))
+          PY
+          mkdir -p app/src/main/res/drawable-nodpi
+          cp ../../usa_channels_banner_640x360.png app/src/main/res/drawable-nodpi/banner.png
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests
+        working-directory: source/Channelbox-main
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Build APKs
+        working-directory: source/Channelbox-main
+        run: ./gradlew --no-daemon assembleDebug assembleRelease
+
+      - name: Publish APKs as a GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "usa-channels-${{ github.run_number }}" \
+            source/Channelbox-main/app/build/outputs/apk/**/*.apk \
+            --title "USA Channels build ${{ github.run_number }}" \
+            --notes "Build automático de USA Channels. APK Debug y Release."
