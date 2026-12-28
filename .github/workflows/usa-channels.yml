@@ -68,6 +68,7 @@ jobs:
           }
 
           '''
+          method = "\n".join("    " + line.strip() for line in method.splitlines()) + "\n\n"
           if 'ensureUsaChannelsDefaults()' not in s:
               assert needle in s
               s = s.replace(needle, method + needle)
